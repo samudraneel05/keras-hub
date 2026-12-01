@@ -21,6 +21,8 @@ import requests
 import torch
 from absl import app
 from absl import flags
+from checkpoint_conversion_utils import save_preset
+from checkpoint_conversion_utils import test_parameter_count
 from keras import ops
 from PIL import Image
 from transformers import AutoModel
@@ -157,11 +159,6 @@ def _load_test_assets():
     return raw_image, raw_video, video_metadata
 
 
-def _count_keras_params(backbone):
-    unique = {id(w): w for w in backbone.weights}.values()
-    return sum(w.numpy().size for w in unique)
-
-
 def _strip_chat_markers(text):
     """Strip literal chat-format tokens KerasHub's decode doesn't skip."""
     for marker in ("<|message|>", "<|eom|>", "<|start|>", "<|eot|>"):
@@ -288,14 +285,6 @@ def precompute_hf_outputs(hf_model, hf_tokenizer, hf_preset):
     )
 
     return results
-
-
-def test_parameter_count(keras_backbone, hf_param_count):
-    keras_params = _count_keras_params(keras_backbone)
-    print(f"\n  KerasHub params: {keras_params:,}")
-    print(f"  HF params:       {hf_param_count:,}")
-    np.testing.assert_equal(keras_params, hf_param_count)
-    print("  ✓ Parameter counts match!")
 
 
 def test_token_ids(keras_model, hf_results, label):
@@ -477,12 +466,6 @@ def validate_output(keras_model, hf_results):
         raise AssertionError(
             f"Logits differ from HF beyond tolerance for: {failed}."
         )
-
-
-def save_preset(keras_model, preset_name):
-    print(f"\n-> Saving KerasHub preset to ./{preset_name}...")
-    keras_model.save_to_preset(f"./{preset_name}")
-    print(f"  ✓ Preset saved to ./{preset_name}")
 
 
 def _load_hf_assistant_models(hf_preset):
@@ -707,12 +690,7 @@ def verify_assistant_mode(preset, hf_preset):
         f"hf://{hf_preset}", dtype="float32"
     )
 
-    print("\n--- Section 1: Parameter count ---")
-    kh_params = _count_keras_params(kh_assistant.backbone)
-    print(f"   KH params: {kh_params:,}")
-    print(f"   HF params: {hf_params:,}")
-    np.testing.assert_equal(kh_params, hf_params)
-    print("✓ Parameter counts match.")
+    test_parameter_count(kh_assistant.backbone, hf_params)
 
     print("\n--- Section 2: Logit numerics ---")
     # call_with_cache requires a real cache; write the whole synthetic

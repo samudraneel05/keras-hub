@@ -19,6 +19,9 @@ import requests
 import torch
 from absl import app
 from absl import flags
+from checkpoint_conversion_utils import extract_response
+from checkpoint_conversion_utils import save_preset
+from checkpoint_conversion_utils import test_parameter_count
 from keras import ops
 from PIL import Image
 from transformers import AutoModelForImageTextToText
@@ -68,21 +71,6 @@ VIDEO_PROMPT = (
 )
 
 
-def _extract_response(text):
-    """Extract the final response from a thinking model's output.
-
-    Strips the prompt prefix and any `<think>...</think>` reasoning block,
-    returning only the model's final answer.
-    """
-    # Take everything after the last 'assistant\n'.
-    if "assistant\n" in text:
-        text = text.split("assistant\n")[-1]
-    # Strip <think>...</think> block if present.
-    if "</think>" in text:
-        text = text.split("</think>", 1)[-1]
-    return text.strip()
-
-
 FLAGS = flags.FLAGS
 flags.DEFINE_string(
     "preset", None, f"Must be one of {','.join(PRESET_MAP.keys())}"
@@ -99,12 +87,6 @@ def _load_test_image():
     response = requests.get(IMAGE_URL, timeout=30)
     response.raise_for_status()
     return Image.open(BytesIO(response.content)).convert("RGB")
-
-
-def _count_keras_params(backbone):
-    """Count unique parameters (handles tied weights)."""
-    unique = {id(w): w for w in backbone.weights}.values()
-    return sum(w.numpy().size for w in unique)
 
 
 # ---------------------------------------------------------------
@@ -310,30 +292,7 @@ def precompute_hf_outputs(hf_model, hf_tokenizer, hf_preset):
 
 
 # ---------------------------------------------------------------
-# 2. Parameter count comparison
-# ---------------------------------------------------------------
-def test_parameter_count(keras_backbone, hf_param_count):
-    """Compare parameter counts between KerasHub and HF models."""
-    print("\n" + "=" * 50)
-    print("PARAMETER COUNT COMPARISON")
-    print("=" * 50)
-
-    keras_params = _count_keras_params(keras_backbone)
-    print(f"\n  KerasHub params: {keras_params:,}")
-    print(f"  HF params:       {hf_param_count:,}")
-
-    if keras_params == hf_param_count:
-        print("  ✓ Parameter counts match!")
-    else:
-        diff = hf_param_count - keras_params
-        print(
-            f"  Parameter count difference: {diff:,} "
-            f"(expected — MTP training heads excluded from KerasHub)"
-        )
-
-
-# ---------------------------------------------------------------
-# 3. Validate text-only output
+# 2. Validate text-only output
 # ---------------------------------------------------------------
 def validate_text_output(keras_model, hf_results):
     """Validate text-only tokenization, logits, and generation."""
@@ -382,13 +341,13 @@ def validate_text_output(keras_model, hf_results):
         # --- End-to-end generation ---
         print("\n  Generating text...")
         keras_output = keras_model.generate(TEXT_PROMPT, max_length=64)
-        print(f"  KerasHub: {_extract_response(keras_output)}")
+        print(f"  KerasHub: {extract_response(keras_output)}")
         print(f"  HF:       {hf_results.get('text_generated', 'N/A')}")
         print("  ✓ Text generation completed.")
 
 
 # ---------------------------------------------------------------
-# 4. Validate multimodal output
+# 3. Validate multimodal output
 def validate_multimodal_output(keras_model, hf_results):
     """Validate multimodal logits and generation."""
     if keras_model.backbone.vision_encoder is None:
@@ -470,7 +429,7 @@ def validate_multimodal_output(keras_model, hf_results):
         keras_text = (
             keras_output[0] if isinstance(keras_output, list) else keras_output
         )
-        print(f"  KerasHub output: {_extract_response(keras_text)}")
+        print(f"  KerasHub output: {extract_response(keras_text)}")
         print("  ✓ Multimodal generation completed.")
 
 
@@ -493,11 +452,11 @@ def _run_keras_video_generation(keras_model, hf_results):
     keras_text = (
         keras_output[0] if isinstance(keras_output, list) else keras_output
     )
-    print(f"  KerasHub output: {_extract_response(keras_text)}")
+    print(f"  KerasHub output: {extract_response(keras_text)}")
 
 
 # ---------------------------------------------------------------
-# 5. Validate video output
+# 4. Validate video output
 # ---------------------------------------------------------------
 def validate_video_output(keras_model, hf_results):
     """Validate video multimodal logits and generation."""
@@ -569,16 +528,6 @@ def validate_video_output(keras_model, hf_results):
 
 
 # ---------------------------------------------------------------
-# 6. Save preset
-# ---------------------------------------------------------------
-def save_preset(keras_model, preset_name):
-    """Save the converted model as a KerasHub preset."""
-    print(f"\n-> Saving KerasHub preset to ./{preset_name}...")
-    keras_model.save_to_preset(f"./{preset_name}")
-    print(f"  ✓ Preset saved to ./{preset_name}")
-
-
-# ---------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------
 def main(_):
@@ -625,7 +574,12 @@ def main(_):
     print("   KerasHub model loaded!")
 
     # --- Phase 4: Validate against precomputed HF outputs ---
-    test_parameter_count(keras_model.backbone, hf_results["hf_param_count"])
+    test_parameter_count(
+        keras_model.backbone,
+        hf_results["hf_param_count"],
+        allow_mismatch=True,
+        mismatch_reason="MTP training heads excluded from KerasHub",
+    )
     validate_text_output(keras_model, hf_results)
     validate_multimodal_output(keras_model, hf_results)
     validate_video_output(keras_model, hf_results)

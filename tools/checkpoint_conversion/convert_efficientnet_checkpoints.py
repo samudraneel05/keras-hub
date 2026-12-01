@@ -35,9 +35,6 @@ python tools/checkpoint_conversion/convert_efficientnet_checkpoints.py \
     --preset efficientnet2_rw_t_ra2_imagenet --upload_uri kaggle://keras/efficientnet/keras/efficientnet_es_ra_imagenet
 """  # noqa: E501
 
-import os
-import shutil
-
 import keras
 import numpy as np
 import PIL
@@ -45,6 +42,7 @@ import timm
 import torch
 from absl import app
 from absl import flags
+from checkpoint_conversion_utils import save_preset
 
 import keras_hub
 
@@ -130,10 +128,6 @@ def validate_output(keras_model, timm_model):
 
 def main(_):
     preset = FLAGS.preset
-    if os.path.exists(preset):
-        shutil.rmtree(preset)
-    os.makedirs(preset)
-
     timm_name = PRESET_MAP[preset]
 
     print("✅ Loaded TIMM model.")
@@ -147,8 +141,7 @@ def main(_):
 
     validate_output(keras_model, timm_model)
 
-    keras_model.save_to_preset(f"./{preset}")
-    print(f"🏁 Preset saved to ./{preset}")
+    save_preset(keras_model, preset)
 
     upload_uri = FLAGS.upload_uri
     if upload_uri:

@@ -13,13 +13,16 @@ import os
 os.environ["KERAS_BACKEND"] = "torch"
 
 import gc  # noqa: E402
-import shutil  # noqa: E402
 
 import keras  # noqa: E402
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
 from absl import app  # noqa: E402
 from absl import flags  # noqa: E402
+from checkpoint_conversion_utils import extract_response  # noqa: E402
+from checkpoint_conversion_utils import save_preset  # noqa: E402
+from checkpoint_conversion_utils import test_parameter_count  # noqa: E402
+from checkpoint_conversion_utils import validate_reloaded_preset  # noqa: E402
 from keras import ops  # noqa: E402
 from PIL import Image  # noqa: E402
 from transformers import AutoImageProcessor  # noqa: E402
@@ -61,22 +64,9 @@ flags.DEFINE_bool(
 )
 
 
-def _extract_response(text):
-    """Strip the prompt/chat-template prefix from generated text."""
-    if "assistant\n" in text:
-        return text.split("assistant\n", 1)[1].strip()
-    return text.strip()
-
-
 def _load_test_image():
     path = keras.utils.get_file("qwen2_vl_test_car.jpg", IMAGE_URL)
     return Image.open(path).convert("RGB").crop((0, 0, 616, 476))
-
-
-def _count_keras_params(backbone):
-    """Count unique parameters (handles tied weights)."""
-    unique = {id(w): w for w in backbone.weights}.values()
-    return sum(ops.convert_to_numpy(w).size for w in unique)
 
 
 # ---------------------------------------------------------------
@@ -155,23 +145,7 @@ def precompute_hf_outputs(hf_model, hf_tokenizer, hf_preset):
 
 
 # ---------------------------------------------------------------
-# 2. Parameter count
-# ---------------------------------------------------------------
-def test_parameter_count(keras_backbone, hf_param_count):
-    print("\n" + "=" * 50)
-    print("PARAMETER COUNT COMPARISON")
-    print("=" * 50)
-    keras_params = _count_keras_params(keras_backbone)
-    print(f"\n  KerasHub params: {keras_params:,}")
-    print(f"  HF params:       {hf_param_count:,}")
-    assert keras_params == hf_param_count, (
-        f"Parameter count mismatch: keras={keras_params}, hf={hf_param_count}"
-    )
-    print("  Parameter counts match.")
-
-
-# ---------------------------------------------------------------
-# 3. Text-only validation
+# 2. Text-only validation
 # ---------------------------------------------------------------
 def validate_text_output(keras_model, hf_results):
     print("\n" + "=" * 50)
@@ -203,8 +177,8 @@ def validate_text_output(keras_model, hf_results):
         keras_output = keras_model.generate(
             TEXT_PROMPT, max_length=int(hf_ids.shape[1]) + 32
         )
-        keras_text = _extract_response(keras_output)
-        hf_text = _extract_response(hf_results["text_generated"])
+        keras_text = extract_response(keras_output)
+        hf_text = extract_response(hf_results["text_generated"])
         print(f"  KerasHub: {keras_text}")
         print(f"  HF:       {hf_text}")
         assert keras_text == hf_text, (
@@ -296,8 +270,8 @@ def validate_multimodal_output(keras_model, hf_results):
         keras_text = (
             keras_output[0] if isinstance(keras_output, list) else keras_output
         )
-        keras_text = _extract_response(keras_text)
-        hf_text = _extract_response(hf_results["mm_generated"])
+        keras_text = extract_response(keras_text)
+        hf_text = extract_response(hf_results["mm_generated"])
         print(f"  KerasHub output: {keras_text}")
         print(f"  HF output:       {hf_text}")
         assert keras_text == hf_text, (
@@ -305,19 +279,6 @@ def validate_multimodal_output(keras_model, hf_results):
             f"  hf:    {hf_text}"
         )
         print("  Greedy generation matches.")
-
-
-# ---------------------------------------------------------------
-# 5. Save
-# ---------------------------------------------------------------
-def save_preset(keras_model, preset_name):
-    preset_path = f"./{preset_name}"
-    if os.path.exists(preset_path):
-        print(f"\n-> Removing existing preset at {preset_path}...")
-        shutil.rmtree(preset_path)
-    print(f"-> Saving KerasHub preset to {preset_path}...")
-    keras_model.save_to_preset(preset_path)
-    print(f"  Preset saved to {preset_path}")
 
 
 # ---------------------------------------------------------------
@@ -373,7 +334,12 @@ def main(_):
     save_model = keras_hub.models.Qwen2VLCausalLM.from_preset(
         f"hf://{hf_preset}", dtype="bfloat16"
     )
-    save_preset(save_model, preset)
+    preset_path = save_preset(save_model, preset)
+    del save_model
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    validate_reloaded_preset(keras_hub.models.Qwen2VLCausalLM, preset_path)
     print("\n=== Done! ===")
 
 

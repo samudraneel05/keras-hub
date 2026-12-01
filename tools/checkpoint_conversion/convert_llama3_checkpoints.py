@@ -5,6 +5,7 @@ import numpy as np
 import torch
 from absl import app
 from absl import flags
+from checkpoint_conversion_utils import test_parameter_count
 from huggingface_hub import hf_hub_download
 from keras import ops
 from transformers import AutoTokenizer
@@ -166,9 +167,7 @@ def test_model(
     keras_hub_model, keras_hub_tokenizer, hf_model, hf_model_tokenizer
 ):
     # First, test that the number of parameters match
-    keras_hub_params = keras_hub_model.count_params()
-    hf_params = hf_model.num_parameters()
-    assert keras_hub_params == hf_params
+    test_parameter_count(keras_hub_model, hf_model.num_parameters())
 
     # Test the outputs of both the models
     hf_outputs = hf_model(

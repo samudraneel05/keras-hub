@@ -19,6 +19,7 @@ import torch
 import transformers
 from absl import app
 from absl import flags
+from checkpoint_conversion_utils import test_parameter_count
 from transformers import AutoConfig
 from transformers import AutoTokenizer
 from transformers import MobileBertForMaskedLM
@@ -257,17 +258,17 @@ def main(_):
         seq_rel = getattr(hf_model.cls, "seq_relationship", None)
         if seq_rel is not None:
             hf_numel -= sum(p.numel() for p in seq_rel.parameters())
-        keras_numel = keras_model.count_params()
+        keras_count_model = keras_model
     else:
         hf_numel = sum(p.numel() for p in hf_backbone.parameters())
-        keras_numel = keras_backbone.count_params()
+        keras_count_model = keras_backbone
 
-    if hf_numel != keras_numel:
-        msg = f"Param count mismatch. HF={hf_numel} vs Keras={keras_numel}"
+    try:
+        test_parameter_count(keras_count_model, hf_numel)
+    except AssertionError as err:
+        msg = str(err)
         errors.append(msg)
         print(msg)
-    else:
-        print(f"Parameter count matches exactly: {keras_numel}")
 
     print("Validating backbone padded batch...")
     with torch.no_grad():

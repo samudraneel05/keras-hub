@@ -7,14 +7,12 @@ python tools/checkpoint_conversion/convert_retinanet_checkpoints.py \
     --preset retinanet_resnet50_fpn_coco
 """
 
-import os
-import shutil
-
 import keras
 import numpy as np
 import torch
 from absl import app
 from absl import flags
+from checkpoint_conversion_utils import save_preset
 from keras import ops
 from torchvision.models.detection.retinanet import (
     RetinaNet_ResNet50_FPN_V2_Weights,
@@ -259,10 +257,6 @@ def main(_):
         )
     preset = FLAGS.preset
     torch_preset = PRESET_MAP[preset]
-    if os.path.exists(preset):
-        shutil.rmtree(preset)
-    os.makedirs(preset)
-
     print(f"🏃 Coverting {preset}")
 
     # Load huggingface model.
@@ -331,8 +325,7 @@ def main(_):
     print("🔶 Modeling Bounding Box Logits difference:", bbox_diff)
     print("🔶 Modeling Class Logits difference:", cls_logits_diff)
 
-    keras_model.save_to_preset(f"./{preset}")
-    print(f"🏁 Preset saved to ./{preset}.")
+    save_preset(keras_model, preset)
 
     upload_uri = FLAGS.upload_uri
     if upload_uri:

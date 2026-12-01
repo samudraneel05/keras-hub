@@ -20,6 +20,8 @@ import requests
 import torch
 from absl import app
 from absl import flags
+from checkpoint_conversion_utils import save_preset
+from checkpoint_conversion_utils import test_parameter_count
 from keras import ops
 from PIL import Image
 from transformers import AutoImageProcessor
@@ -140,12 +142,6 @@ def _load_test_image():
     response = requests.get(IMAGE_URL, timeout=30)
     response.raise_for_status()
     return Image.open(BytesIO(response.content)).convert("RGB")
-
-
-def _count_keras_params(backbone):
-    """Count unique parameters (handles tied weights)."""
-    unique = {id(w): w for w in backbone.weights}.values()
-    return sum(w.numpy().size for w in unique)
 
 
 def _decode_video(path):
@@ -412,27 +408,7 @@ def precompute_hf_outputs(hf_model, hf_tokenizer, hf_preset):
 
 
 # ---------------------------------------------------------------
-# 2. Parameter count comparison
-# ---------------------------------------------------------------
-def test_parameter_count(keras_backbone, hf_param_count):
-    """Compare parameter counts between KerasHub and HF models."""
-    print("\n" + "=" * 50)
-    print("PARAMETER COUNT COMPARISON")
-    print("=" * 50)
-
-    keras_params = _count_keras_params(keras_backbone)
-    print(f"\n  KerasHub params: {keras_params:,}")
-    print(f"  HF params:       {hf_param_count:,}")
-
-    if keras_params == hf_param_count:
-        print("  ✓ Parameter counts match!")
-    else:
-        diff = hf_param_count - keras_params
-        raise AssertionError(f"Parameter count difference: {diff:,}")
-
-
-# ---------------------------------------------------------------
-# 3. Validate text-only output (Weight Parity for Text)
+# 2. Validate text-only output (Weight Parity for Text)
 # ---------------------------------------------------------------
 def validate_text_output(keras_model, hf_results, preset):
     """Validate text-only tokenization and logits (Weight Parity)."""
@@ -479,7 +455,7 @@ def validate_text_output(keras_model, hf_results, preset):
 
 
 # ---------------------------------------------------------------
-# 4. Validate E2E Parity
+# 3. Validate E2E Parity
 # ---------------------------------------------------------------
 def validate_e2e_parity(keras_model, hf_results, preset):
     print("\n" + "=" * 50)
@@ -646,7 +622,7 @@ def validate_e2e_parity(keras_model, hf_results, preset):
 
 
 # ---------------------------------------------------------------
-# 5. Generation Smoke Test
+# 4. Generation Smoke Test
 # ---------------------------------------------------------------
 def generation_smoke(keras_model, hf_results):
     print("\n" + "=" * 50)
@@ -682,16 +658,6 @@ def generation_smoke(keras_model, hf_results):
         )
         print(f"HF:       {res.get('generated', 'N/A')}")
         print(f"KerasHub: {keras_text}")
-
-
-# ---------------------------------------------------------------
-# 6. Save preset
-# ---------------------------------------------------------------
-def save_preset(keras_model, preset_name):
-    """Save the converted model as a KerasHub preset."""
-    print(f"\n-> Saving KerasHub preset to ./{preset_name}...")
-    keras_model.save_to_preset(f"./{preset_name}")
-    print(f"  ✓ Preset saved to ./{preset_name}")
 
 
 # ---------------------------------------------------------------

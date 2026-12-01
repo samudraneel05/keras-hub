@@ -6,9 +6,6 @@ python tools/checkpoint_conversion/convert_vgg_checkpoints.py \
     --preset vgg_11_imagenet --upload_uri kaggle://kerashub/vgg/keras/vgg_11_imagenet
 """
 
-import os
-import shutil
-
 import keras
 import numpy as np
 import PIL
@@ -16,6 +13,7 @@ import timm
 import torch
 from absl import app
 from absl import flags
+from checkpoint_conversion_utils import save_preset
 
 import keras_hub
 
@@ -85,10 +83,6 @@ def validate_output(keras_model, timm_model):
 
 def main(_):
     preset = PRESET.value
-    if os.path.exists(preset):
-        shutil.rmtree(preset)
-    os.makedirs(preset)
-
     timm_name = PRESET_MAP[preset]
 
     timm_model = timm.create_model(timm_name, pretrained=True)
@@ -101,8 +95,7 @@ def main(_):
     )
     print("✅ Loaded KerasHub model.")
 
-    keras_model.save_to_preset(f"./{preset}")
-    print(f"🏁 Preset saved to ./{preset}")
+    save_preset(keras_model, preset)
 
     validate_output(keras_model, timm_model)
 

@@ -10,6 +10,7 @@ import numpy as np  # noqa: E402
 import torch  # noqa: E402
 from absl import app  # noqa: E402
 from absl import flags  # noqa: E402
+from checkpoint_conversion_utils import test_parameter_count  # noqa: E402
 from keras import ops  # noqa: E402
 from transformers import AutoTokenizer  # noqa: E402
 from transformers import LlamaForCausalLM  # noqa: E402
@@ -154,9 +155,7 @@ def test_model(
     keras_hub_model, keras_hub_tokenizer, hf_model, hf_model_tokenizer
 ):
     # First, test that the number of parameters match
-    keras_hub_params = keras_hub_model.count_params()
-    hf_params = hf_model.num_parameters()
-    assert keras_hub_params == hf_params
+    test_parameter_count(keras_hub_model, hf_model.num_parameters())
 
     # Test the outputs of both the models
     hf_outputs = hf_model(

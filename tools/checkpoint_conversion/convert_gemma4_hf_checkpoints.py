@@ -20,6 +20,7 @@ import requests
 import torch
 from absl import app
 from absl import flags
+from checkpoint_conversion_utils import count_keras_params
 from keras import ops
 from PIL import Image
 from transformers import AutoModelForCausalLM
@@ -206,13 +207,6 @@ def _count_hf_params(hf_model):
         )
     )
     return num_params + num_buffers
-
-
-def _count_keras_hub_params(backbone):
-    unique_weights = {
-        id(weight): weight for weight in backbone.weights
-    }.values()
-    return sum(weight.numpy().size for weight in unique_weights)
 
 
 def _precompute_hf_outputs(
@@ -1045,18 +1039,6 @@ def _precompute_assistant_hf_outputs(
     }
 
 
-def _count_keras_hub_assistant_params(kh_assistant):
-    """Count KerasHub parameters for an assistant model.
-
-    Excludes `token_ordering`, which is a derived index buffer not counted
-    by HuggingFace's parameter count utilities.
-    """
-    unique_weights = {
-        id(w): w for w in kh_assistant.weights if "token_ordering" not in w.name
-    }.values()
-    return sum(w.numpy().size for w in unique_weights)
-
-
 def _verify_assistant_mode(
     kh_assistant,
     hf_data,
@@ -1077,7 +1059,9 @@ def _verify_assistant_mode(
       3. Speculative generation comparison for text, image, audio, and video.
     """
     print("\n--- Section 1: Parameter count ---")
-    kh_params = _count_keras_hub_assistant_params(kh_assistant)
+    kh_params = count_keras_params(
+        kh_assistant, exclude_name_parts=("token_ordering",)
+    )
     hf_params = hf_data["param_count"]
     print(f"   KH params: {kh_params:,}")
     print(f"   HF params: {hf_params:,}")
@@ -1285,7 +1269,7 @@ def _verify_model(
     """Run all four verification stages and return the assembled
     Gemma4CausalLM."""
     # ── 1. Parameter count ────────────────────────────────────────────────────
-    kh_params = _count_keras_hub_params(backbone)
+    kh_params = count_keras_params(backbone)
     hf_params = hf_data_image["param_count"]
     np.testing.assert_equal(kh_params, hf_params)
     print(f"\n✓ Parameter count: {kh_params:,}")

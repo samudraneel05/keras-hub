@@ -7,14 +7,13 @@ python tools/checkpoint_conversion/convert_swin_transformer_checkpoints.py \
     --preset swin_tiny_patch4_window7_224
 """
 
-import os
-import shutil
-
 import keras
 import numpy as np
 import torch
 from absl import app
 from absl import flags
+from checkpoint_conversion_utils import save_preset
+from checkpoint_conversion_utils import test_parameter_count
 from PIL import Image
 from transformers import AutoImageProcessor
 from transformers import SwinForImageClassification
@@ -93,13 +92,7 @@ flags.DEFINE_string(
 def validate_output(keras_model, keras_image_converter, hf_model, hf_processor):
     """Validate converted classifier outputs match HuggingFace."""
     # Compare number of parameters between Keras and HF classifier.
-    keras_params = keras_model.count_params()
-    hf_params = hf_model.num_parameters()
-    print(f"🔶 Keras model params: {keras_params:,}")
-    print(f"🔶 HF model params:    {hf_params:,}")
-    assert keras_params == hf_params, (
-        "❌ Parameter count mismatch between Keras and HF models!"
-    )
+    test_parameter_count(keras_model, hf_model.num_parameters())
 
     file = keras.utils.get_file(
         origin="http://images.cocodataset.org/val2017/000000039769.jpg"
@@ -166,10 +159,6 @@ def main(_):
     preset = FLAGS.preset
     hf_preset = PRESET_MAP[preset]
 
-    if os.path.exists(preset):
-        shutil.rmtree(preset)
-    os.makedirs(preset)
-
     print(f"🏃 Converting {preset}")
 
     # Load HuggingFace model and processor.
@@ -213,8 +202,7 @@ def main(_):
     validate_output(keras_model, keras_image_converter, hf_model, hf_processor)
     print("✅ Output validated.")
 
-    keras_model.save_to_preset(f"./{preset}")
-    print(f"🏁 Preset saved to ./{preset}.")
+    save_preset(keras_model, preset)
 
     upload_uri = FLAGS.upload_uri
     if upload_uri:

@@ -5,6 +5,7 @@ import numpy as np
 import torch
 from absl import app
 from absl import flags
+from checkpoint_conversion_utils import test_parameter_count
 from PIL import Image
 from transformers import Gemma3nForConditionalGeneration
 from transformers import Gemma3nProcessor
@@ -57,18 +58,11 @@ def _load_test_audio_waveform(hf_processor):
 
 
 def validate_output(keras_model, keras_preprocessor, hf_model, hf_processor):
-    keras_params = keras_model.count_params()
     # count tied embeddings only once for the comparison
     hf_params = sum(
         p.numel() for n, p in hf_model.named_parameters() if "lm_head" not in n
     )
-    print("🔶 Parameter count comparison:")
-    print(f"   -> KerasHub backbone:    {keras_params:,}")
-    print(f"   -> Huggingface backbone: {hf_params:,}")
-    if keras_params != hf_params:
-        print("⚠️ Parameter counts do not match!")
-    else:
-        print("✅ Parameter counts match.")
+    test_parameter_count(keras_model, hf_params, allow_mismatch=True)
 
     print("🔶 Validating model outputs (text-only)...")
     text = "What is Keras?"

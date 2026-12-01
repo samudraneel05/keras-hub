@@ -10,6 +10,7 @@ import numpy as np
 import torch
 from absl import app
 from absl import flags
+from checkpoint_conversion_utils import test_parameter_count
 from keras import ops
 from transformers import AutoModelForCausalLM
 from transformers import AutoModelForImageTextToText
@@ -66,10 +67,7 @@ def test_model(
     keras_dtype,
 ):
     # First, test that the number of parameters match
-    keras_hub_params = keras_hub_model.count_params()
-    hf_params = hf_model.num_parameters()
-    assert keras_hub_params == hf_params
-    print(f"\n✓ Parameter count match: {keras_hub_params:,} params")
+    test_parameter_count(keras_hub_model, hf_model.num_parameters())
 
     # Test the outputs of both the models using identical inputs.
     keras_hub_inputs = keras_hub_preprocessor.generate_preprocess(

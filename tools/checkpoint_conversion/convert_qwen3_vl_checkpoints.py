@@ -26,6 +26,7 @@ import requests
 import torch
 from absl import app
 from absl import flags
+from checkpoint_conversion_utils import count_keras_params
 from keras import ops
 from PIL import Image
 from transformers import AutoModelForImageTextToText
@@ -182,12 +183,6 @@ def run_hf(hf_preset, processor, inputs):
     return results
 
 
-def count_params(model):
-    """Count unique parameters, so tied weights count once."""
-    unique = {id(w): w for w in model.weights}.values()
-    return sum(int(np.prod(w.shape)) for w in unique)
-
-
 @torch.no_grad()
 def compare_logits(keras_lm, inputs, hf_results, failures):
     """Compare the logits of the full model on KerasHub's own inputs.
@@ -292,7 +287,7 @@ def main(_):
         f"hf://{hf_preset}", dtype="float32"
     )
     failures = []
-    keras_params = count_params(keras_lm.backbone)
+    keras_params = count_keras_params(keras_lm.backbone)
     print(f"\n-> KerasHub params {keras_params:,}, HF {hf_results['params']:,}")
     if keras_params != hf_results["params"]:
         failures.append("parameter count")

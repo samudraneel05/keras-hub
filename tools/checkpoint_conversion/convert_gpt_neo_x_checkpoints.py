@@ -16,6 +16,8 @@ import numpy as np
 import torch
 from absl import app
 from absl import flags
+from checkpoint_conversion_utils import save_preset
+from checkpoint_conversion_utils import test_parameter_count
 from keras import ops
 from transformers import AutoModelForCausalLM
 from transformers import AutoTokenizer
@@ -115,27 +117,7 @@ def precompute_hf_outputs(hf_model, hf_tokenizer):
 
 
 # ---------------------------------------------------------------
-# 2. Parameter count comparison
-# ---------------------------------------------------------------
-def test_parameter_count(keras_backbone, hf_param_count):
-    """Compare parameter counts between KerasHub and HF models."""
-    print("\n" + "=" * 50)
-    print("PARAMETER COUNT COMPARISON")
-    print("=" * 50)
-
-    keras_params = keras_backbone.count_params()
-    print(f"\n  KerasHub params: {keras_params:,}")
-    print(f"  HF params:       {hf_param_count:,}")
-
-    if keras_params == hf_param_count:
-        print("  ✓ Parameter counts match!")
-    else:
-        diff = hf_param_count - keras_params
-        raise AssertionError(f"Parameter count difference: {diff:,}")
-
-
-# ---------------------------------------------------------------
-# 3. Validate tokenization and logits
+# 2. Validate tokenization and logits
 # ---------------------------------------------------------------
 def validate_output(keras_model, hf_results_list, preset):
     """Validate token ids and logits, end to end through KerasHub."""
@@ -191,7 +173,7 @@ def validate_output(keras_model, hf_results_list, preset):
 
 
 # ---------------------------------------------------------------
-# 4. Generation Smoke Test
+# 3. Generation Smoke Test
 # ---------------------------------------------------------------
 def generation_smoke(keras_model, hf_results_list, prompt_lens):
     print("\n" + "=" * 50)
@@ -212,19 +194,6 @@ def generation_smoke(keras_model, hf_results_list, prompt_lens):
             "Generated text does not match HF"
         )
         print("  ✓ Generation matches.")
-
-
-# ---------------------------------------------------------------
-# 5. Save preset
-# ---------------------------------------------------------------
-def save_preset(hf_preset, preset_name):
-    """Save the converted model as a bfloat16 KerasHub preset."""
-    print(f"\n-> Saving KerasHub preset to ./{preset_name} in bfloat16...")
-    keras_model = keras_hub.models.GPTNeoXCausalLM.from_preset(
-        f"hf://{hf_preset}", dtype="bfloat16"
-    )
-    keras_model.save_to_preset(f"./{preset_name}")
-    print(f"  ✓ Preset saved to ./{preset_name}")
 
 
 # ---------------------------------------------------------------
@@ -278,7 +247,11 @@ def main(_):
     # --- Phase 5: Save preset ---
     del keras_model
     gc.collect()
-    save_preset(hf_preset, preset)
+    print("\n-> Reloading model in bfloat16 for saving...")
+    save_model = keras_hub.models.GPTNeoXCausalLM.from_preset(
+        f"hf://{hf_preset}", dtype="bfloat16"
+    )
+    save_preset(save_model, preset)
     if FLAGS.upload_uri:
         keras_hub.upload_preset(FLAGS.upload_uri, f"./{preset}")
         print(f"  ✓ Preset uploaded to {FLAGS.upload_uri}")

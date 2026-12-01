@@ -1,12 +1,11 @@
 import json
-import os
-import shutil
 
 import keras
 import numpy as np
 import torch
 from absl import app
 from absl import flags
+from checkpoint_conversion_utils import save_preset
 from huggingface_hub import hf_hub_download
 from PIL import Image
 from safetensors.torch import load_file
@@ -689,10 +688,6 @@ def main(_):
             f"{list(PRESET_MAP.keys())}"
         )
     hf_preset = PRESET_MAP[FLAGS.preset]
-    output_dir = FLAGS.preset
-    if os.path.exists(output_dir):
-        shutil.rmtree(output_dir)
-    os.makedirs(output_dir)
     print(f"\n✅ Converting {FLAGS.preset}")
 
     state_dict = load_pytorch_model(hf_preset)
@@ -716,8 +711,7 @@ def main(_):
     validate_conversion(keras_model, hf_preset)
     print("✅ Validation completed")
 
-    keras_model.save_to_preset(output_dir)
-    print(f"🏁 Preset saved to {output_dir}")
+    output_dir = save_preset(keras_model, FLAGS.preset)
 
     if FLAGS.upload_uri:
         keras_hub.upload_preset(uri=FLAGS.upload_uri, preset=output_dir)

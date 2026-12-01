@@ -8,9 +8,6 @@ python tools/checkpoint_conversion/convert_densenet_checkpoints.py \
     --preset densenet_201_imagenet --upload_uri kaggle://kerashub/densenet/keras/densenet_201_imagenet
 """
 
-import os
-import shutil
-
 import keras
 import numpy as np
 import PIL
@@ -18,6 +15,7 @@ import timm
 import torch
 from absl import app
 from absl import flags
+from checkpoint_conversion_utils import save_preset
 
 import keras_hub
 
@@ -85,10 +83,6 @@ def validate_output(keras_model, timm_model):
 
 def main(_):
     preset = FLAGS.preset
-    if os.path.exists(preset):
-        shutil.rmtree(preset)
-    os.makedirs(preset)
-
     timm_name = PRESET_MAP[preset]
 
     print("✅ Loaded TIMM model.")
@@ -100,8 +94,7 @@ def main(_):
         "hf://" + timm_name,
     )
 
-    keras_model.save_to_preset(f"./{preset}")
-    print(f"🏁 Preset saved to ./{preset}")
+    save_preset(keras_model, preset)
 
     validate_output(keras_model, timm_model)
 

@@ -8,6 +8,7 @@ import torch
 import transformers
 from absl import app
 from absl import flags
+from checkpoint_conversion_utils import test_parameter_count
 from keras import ops
 from PIL import Image
 
@@ -53,19 +54,15 @@ def check_text_output(
     print("\n--- Model Verification starts ---")
     print("\n")
     print("\n-> Verify parameter counts.")
-    keras_hub_params = keras_hub_model.count_params()
-    hf_params = hf_model.num_parameters()
-    print(f"KerasHub params: {keras_hub_params:,}")
-    print(f"HF params:       {hf_params:,}")
-    if keras_hub_params == hf_params:
-        print("-> Parameter counts match!")
-    else:
-        diff = keras_hub_params - hf_params
-        print(
-            f"-> Parameter count difference: {diff:,} "
-            f"(expected — KerasHub has separate encoder/decoder "
-            f"embeddings; HF shares a single nn.Embedding)"
-        )
+    test_parameter_count(
+        keras_hub_model,
+        hf_model.num_parameters(),
+        allow_mismatch=True,
+        mismatch_reason=(
+            "KerasHub has separate encoder/decoder embeddings; "
+            "HF shares a single nn.Embedding"
+        ),
+    )
 
     # Output comparison.
     print("\n-> ---- Text-only verification. ----\n")

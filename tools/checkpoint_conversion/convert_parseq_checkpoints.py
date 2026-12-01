@@ -9,14 +9,12 @@ python tools/checkpoint_conversion/convert_parseq_checkpoints.py \
     --preset parseq
 """
 
-import os
-import shutil
-
 import keras
 import numpy as np
 import torch
 from absl import app
 from absl import flags
+from checkpoint_conversion_utils import save_preset
 from PIL import Image
 
 import keras_hub
@@ -307,10 +305,6 @@ def main(_):
         )
     preset = FLAGS.preset
     hf_preset = PRESET_MAP[preset]
-    if os.path.exists(preset):
-        shutil.rmtree(preset)
-    os.makedirs(preset)
-
     print(f"🏃 Coverting {preset}")
 
     # Load model and image transforms
@@ -336,8 +330,7 @@ def main(_):
 
     validate_output(parseq_preprocessor, keras_model, torch_model)
     print("✅ Outputs Validated.")
-    keras_model.save_to_preset(f"./{preset}")
-    print(f"🏁 Preset saved to ./{preset}.")
+    save_preset(keras_model, preset)
 
     upload_uri = FLAGS.upload_uri
     if upload_uri:

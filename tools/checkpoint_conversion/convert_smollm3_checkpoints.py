@@ -8,6 +8,7 @@ import numpy as np
 import torch
 from absl import app
 from absl import flags
+from checkpoint_conversion_utils import test_parameter_count
 from keras import ops
 from transformers import AutoModelForCausalLM
 from transformers import AutoTokenizer
@@ -131,10 +132,7 @@ def main(_):
     )
     print("\n-> Keras model loaded")
 
-    keras_hub_params = keras_hub_backbone.count_params()
-    print("\n-> Parameter count comparison:")
-    print(f"   HuggingFace model: {hf_params:,}")
-    print(f"   KerasHub model: {keras_hub_params:,}")
+    test_parameter_count(keras_hub_backbone, hf_params)
 
     preprocessor = keras_hub.models.SmolLM3CausalLMPreprocessor(
         keras_hub_tokenizer

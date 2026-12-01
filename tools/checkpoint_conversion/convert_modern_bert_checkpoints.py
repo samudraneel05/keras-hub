@@ -19,6 +19,7 @@ import argparse
 import keras
 import numpy as np
 import torch
+from checkpoint_conversion_utils import save_preset
 from transformers import AutoModelForMaskedLM
 from transformers import AutoTokenizer
 
@@ -652,13 +653,6 @@ def verify_text(keras_lm, hf_model, hf_tokenizer, text):
         "top1_matches": top1_matches,
         "top5_matches": top5_matches,
     }
-
-
-def save_preset(keras_lm, preset_name):
-    """Save the verified ModernBERT model as a KerasHub preset."""
-    print(f"\nSaving to preset: ./{preset_name}")
-    keras_lm.save_to_preset(preset_name)
-    print(f"✅ Successfully saved and verified preset: ./{preset_name}\n")
 
 
 def main(preset, skip_save=False):

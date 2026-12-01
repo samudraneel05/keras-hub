@@ -19,6 +19,7 @@ import requests
 import torch
 from absl import app
 from absl import flags
+from checkpoint_conversion_utils import test_parameter_count
 from keras import ops
 from PIL import Image
 from transformers import AutoProcessor
@@ -485,16 +486,6 @@ def _test_numerics(diffusion_lm, hf_data, modality):
     _report_numerics(label, kh_logits, hf_logits)
 
 
-def _test_parameter_count(backbone, hf_params):
-    """Assert the KerasHub backbone has the same parameter count as HF."""
-    unique_weights = {id(w): w for w in backbone.trainable_weights}.values()
-    kh_params = sum(int(np.prod(weight.shape)) for weight in unique_weights)
-    print(f"   HF params: {hf_params:,}")
-    print(f"   KH params: {kh_params:,}")
-    np.testing.assert_equal(kh_params, hf_params)
-    print(f"✓ Parameter counts match: {kh_params:,}")
-
-
 def _test_token_ids(label, preprocessor, prompt, hf_token_ids, **media_kwargs):
     """Assert KH-preprocessed token IDs match HF token IDs for any modality."""
     kh_inputs = preprocessor.generate_preprocess(
@@ -511,7 +502,11 @@ def _verify(diffusion_lm, hf_data):
     image = hf_data["image"]
 
     print("\n--- Parameter Count ---")
-    _test_parameter_count(diffusion_lm.backbone, hf_data["param_count"])
+    test_parameter_count(
+        diffusion_lm.backbone,
+        hf_data["param_count"],
+        trainable_only=True,
+    )
 
     preprocessor = diffusion_lm.preprocessor
 

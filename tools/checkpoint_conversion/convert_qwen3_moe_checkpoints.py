@@ -8,6 +8,7 @@ import numpy as np
 import torch
 from absl import app
 from absl import flags
+from checkpoint_conversion_utils import test_parameter_count
 
 device = torch.device("cpu")
 # Force PyTorch to use CPU
@@ -37,9 +38,7 @@ def test_model(
     keras_hub_model, keras_hub_tokenizer, hf_model, hf_model_tokenizer
 ):
     # First, test that the number of parameters match
-    keras_hub_params = keras_hub_model.count_params()
-    hf_params = hf_model.num_parameters()
-    assert keras_hub_params == hf_params
+    test_parameter_count(keras_hub_model, hf_model.num_parameters())
 
     # Test the outputs of both the models
     hf_inputs = hf_model_tokenizer(["What is Keras?"], return_tensors="pt").to(

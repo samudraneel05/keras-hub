@@ -11,6 +11,7 @@ import numpy as np
 import torch
 from absl import app
 from absl import flags
+from checkpoint_conversion_utils import test_parameter_count
 from keras import ops
 from transformers import AutoTokenizer
 from transformers import MistralForCausalLM
@@ -54,11 +55,7 @@ def precompute_hf_outputs(hf_model, hf_tokenizer):
 def validate_output(keras_model, hf_results):
     """Validate parameter count, tokenization and logits against HF."""
     # Parameter count comparison.
-    keras_params = keras_model.backbone.count_params()
-    hf_params = hf_results["num_parameters"]
-    print(f"\nKerasHub params: {keras_params:,}")
-    print(f"HF params:       {hf_params:,}")
-    assert keras_params == hf_params
+    test_parameter_count(keras_model.backbone, hf_results["num_parameters"])
 
     # Token ID parity.
     hf_token_ids = hf_results["token_ids"]

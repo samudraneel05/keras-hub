@@ -11,6 +11,7 @@ import numpy as np
 import torch
 from absl import app
 from absl import flags
+from checkpoint_conversion_utils import test_parameter_count
 
 random.seed(123)
 torch.manual_seed(123)
@@ -84,16 +85,10 @@ def test_model(keras_hub_model, keras_hub_tokenizer, hf_model, hf_processor):
     )
     audio_placeholder = "<|audio_start|><|audio_pad|><|audio_end|>"
     keras_prompt = chat_prompt.replace(audio_placeholder, "<audio>")
-    keras_parameter_count = keras_hub_model.count_params()
-    hf_parameter_count = sum(
-        parameter.numel() for parameter in hf_model.parameters()
+    test_parameter_count(
+        keras_hub_model,
+        sum(parameter.numel() for parameter in hf_model.parameters()),
     )
-    print(
-        "-> Parameter counts: "
-        f"KerasHub={keras_parameter_count}, HF={hf_parameter_count}"
-    )
-    if keras_parameter_count != hf_parameter_count:
-        raise ValueError("KerasHub and HF parameter counts do not match.")
 
     audio_token_ids = [
         keras_hub_tokenizer.vocabulary[token]

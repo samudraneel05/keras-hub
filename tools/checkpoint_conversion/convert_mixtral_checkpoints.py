@@ -8,6 +8,7 @@ import numpy as np
 import torch
 from absl import app
 from absl import flags
+from checkpoint_conversion_utils import test_parameter_count
 
 device = torch.device("cpu")
 # Force PyTorch to use CPU
@@ -108,8 +109,7 @@ def main(_):
     )
     print("\n-> Keras model loaded")
 
-    keras_hub_params = keras_hub_backbone.count_params()
-    assert keras_hub_params == hf_params
+    test_parameter_count(keras_hub_backbone, hf_params)
 
     keras_hub_output_logits = compute_keras_output(
         keras_hub_backbone, keras_hub_tokenizer

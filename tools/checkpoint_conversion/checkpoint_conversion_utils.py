@@ -69,29 +69,53 @@ def download_gcs_file(gcs_uri, destination_file_name):
 def extract_response(text):
     """Strip the prompt/chat-template prefix from generated text."""
     if "assistant\n" in text:
-        return text.split("assistant\n", 1)[1].strip()
+        text = text.split("assistant\n")[-1]
+    if "</think>" in text:
+        text = text.split("</think>", 1)[-1]
     return text.strip()
 
 
-def count_keras_params(backbone):
+def count_keras_params(backbone, trainable_only=False, exclude_name_parts=()):
     """Count unique parameters (handles tied weights)."""
-    from keras import ops
+    if trainable_only:
+        weights = backbone.trainable_weights
+    else:
+        weights = backbone.weights
+    unique = {id(w): w for w in weights}.values()
+    return sum(
+        int(np.prod(w.shape))
+        for w in unique
+        if not any(part in w.name for part in exclude_name_parts)
+    )
 
-    unique = {id(w): w for w in backbone.weights}.values()
-    return sum(ops.convert_to_numpy(w).size for w in unique)
 
-
-def test_parameter_count(keras_backbone, hf_param_count):
+def test_parameter_count(
+    keras_backbone,
+    hf_param_count,
+    allow_mismatch=False,
+    mismatch_reason=None,
+    trainable_only=False,
+    exclude_name_parts=(),
+):
     print("\n" + "=" * 50)
     print("PARAMETER COUNT COMPARISON")
     print("=" * 50)
-    keras_params = count_keras_params(keras_backbone)
+    keras_params = count_keras_params(
+        keras_backbone,
+        trainable_only=trainable_only,
+        exclude_name_parts=exclude_name_parts,
+    )
     print(f"\n  KerasHub params: {keras_params:,}")
     print(f"  HF params:       {hf_param_count:,}")
-    assert keras_params == hf_param_count, (
-        f"Parameter count mismatch: keras={keras_params}, hf={hf_param_count}"
-    )
-    print("  Parameter counts match.")
+    if keras_params == hf_param_count:
+        print("  Parameter counts match.")
+        return
+    diff = hf_param_count - keras_params
+    if allow_mismatch:
+        reason = f" ({mismatch_reason})" if mismatch_reason else ""
+        print(f"  Parameter count difference: {diff:,}{reason}")
+        return
+    raise AssertionError(f"Parameter count difference: {diff:,}")
 
 
 def save_preset(keras_model, preset_name):

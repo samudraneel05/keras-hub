@@ -20,6 +20,7 @@ torch.set_default_device(device)
 
 from absl import app  # noqa: E402
 from absl import flags  # noqa: E402
+from checkpoint_conversion_utils import test_parameter_count  # noqa: E402
 from huggingface_hub import hf_hub_download  # noqa: E402
 from keras import ops  # noqa: E402
 from PIL import Image  # noqa: E402
@@ -326,15 +327,6 @@ def precompute_hf_outputs(hf_preset, hf_config, skip_generate=False):
     return hf_results
 
 
-def check_param_count(keras_model, hf_results):
-    keras_params = keras_model.backbone.count_params()
-    hf_params = hf_results["num_parameters"]
-    print(f"\nKerasHub params: {keras_params:,}")
-    print(f"HF params:       {hf_params:,}")
-    np.testing.assert_equal(keras_params, hf_params)
-    print("\n✓ Parameter count matches.")
-
-
 def test_numerics(label, keras_logits, hf_logits):
     keras_logits = ops.convert_to_numpy(keras_logits).astype("float32")
     abs_diff = np.abs(keras_logits - hf_logits)
@@ -408,7 +400,7 @@ def test_token_ids(label, preprocessor, prompt, hf_token_ids, image=None):
 
 def validate_output(keras_model, hf_results, skip_generate=False):
     print("\n--- Parameter Count ---")
-    check_param_count(keras_model, hf_results)
+    test_parameter_count(keras_model.backbone, hf_results["num_parameters"])
     backbone = keras_model.backbone
     preprocessor = keras_model.preprocessor
     text_results = hf_results["text"]
